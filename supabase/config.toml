@@ -1,0 +1,4 @@
+project_id = "boevvcazbnguxanldoxc"
+
+[functions.create-demo-users]
+verify_jwt = false
