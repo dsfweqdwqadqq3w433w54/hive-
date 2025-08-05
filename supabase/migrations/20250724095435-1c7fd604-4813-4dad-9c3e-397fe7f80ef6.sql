@@ -242,7 +242,7 @@ BEGIN
   v_total_hours := EXTRACT(EPOCH FROM (v_sign_out_time - v_sign_in_time)) / 3600;
   
   -- Update the attendance record
-  UPDATE public.attendance
+  UPDATE public.attendance 
   SET 
     sign_out_time = v_sign_out_time,
     total_hours = v_total_hours,

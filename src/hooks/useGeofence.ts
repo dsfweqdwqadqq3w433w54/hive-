@@ -13,7 +13,7 @@ export interface GeofenceSettings {
 
 export const useGeofence = () => {
   const [settings, setSettings] = useState<GeofenceSettings | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true); // Start with loading true
   const [error, setError] = useState<string | null>(null);
 
   const fetchGeofence = async () => {
@@ -21,15 +21,20 @@ export const useGeofence = () => {
       setLoading(true);
       setError(null);
       
+      console.log('Fetching geofence settings...');
+      
       const { data, error: fetchError } = await supabase
         .from('geofence_settings')
         .select('*')
         .eq('is_active', true)
         .single();
 
+      console.log('Geofence fetch result:', { data, error: fetchError });
+
       if (fetchError) {
         if (fetchError.code === 'PGRST116') {
           // No active geofence found, use default
+          console.log('No geofence found, using default settings');
           setSettings({
             id: 'default',
             name: 'Kumasi Hive',
@@ -39,9 +44,11 @@ export const useGeofence = () => {
             is_active: true
           });
         } else {
+          console.error('Geofence fetch error:', fetchError);
           throw fetchError;
         }
       } else {
+        console.log('Geofence settings loaded:', data);
         setSettings(data);
       }
     } catch (err) {
@@ -105,7 +112,9 @@ export const useGeofence = () => {
     }
   };
 
+  // Initialize on mount
   useEffect(() => {
+    console.log('useGeofence: Initializing...');
     fetchGeofence();
   }, []);
 

@@ -3,34 +3,77 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { RefreshCw, Download, QrCode, Clock, Shield, Copy } from 'lucide-react';
+import { RefreshCw, Download, QrCode, Clock, Shield, Copy, CheckCircle, Users } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
+import { useQRCode } from "@/hooks/useQRCode";
+
+interface QRScan {
+  id: string;
+  qr_code_id: string;
+  user_id: string;
+  scan_time: string;
+  status: string;
+  location_lat: number | null;
+  location_lng: number | null;
+  verification_method: string;
+  created_at: string;
+  profiles?: {
+    full_name: string | null;
+  } | null;
+  qr_codes?: {
+    code: string;
+  } | null;
+}
 
 const QRGenerator = () => {
-  const [currentCode, setCurrentCode] = useState('HIVE-20240627-A8F2');
-  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes in seconds
-  const [isActive, setIsActive] = useState(true);
+  const { currentQR, loading, error, generateQRCode, getTimeRemaining, getRecentQRScans } = useQRCode();
   const { toast } = useToast();
+  const [timeLeft, setTimeLeft] = useState(300); // 5 minutes in seconds
+  const [recentScans, setRecentScans] = useState<QRScan[]>([]);
+  const [scansLoading, setScansLoading] = useState(true);
+  const [debugInfo, setDebugInfo] = useState<string>('');
 
+  // Update time remaining every second
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-    if (isActive && timeLeft > 0) {
-      interval = setInterval(() => {
-        setTimeLeft(timeLeft - 1);
-      }, 1000);
-    } else if (timeLeft === 0) {
-      generateNewCode();
-    }
-    return () => clearInterval(interval);
-  }, [isActive, timeLeft]);
+    const interval = setInterval(() => {
+      if (currentQR) {
+        const remaining = getTimeRemaining();
+        setTimeLeft(remaining);
+        
+        // Auto-generate new QR code when expired
+        if (remaining <= 0) {
+          generateQRCode();
+        }
+      }
+    }, 1000);
 
-  const generateNewCode = () => {
-    const timestamp = Date.now().toString(36);
-    const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-    const newCode = `HIVE-${timestamp}-${random}`;
-    setCurrentCode(newCode);
-    setTimeLeft(300);
-  };
+    return () => clearInterval(interval);
+  }, [currentQR, getTimeRemaining, generateQRCode]);
+
+  // Load recent QR scans
+  useEffect(() => {
+    const loadRecentScans = async () => {
+      setScansLoading(true);
+      try {
+        console.log('Loading recent QR scans...');
+        const scans = await getRecentQRScans();
+        console.log('Recent scans loaded:', scans);
+        setRecentScans(scans);
+        setDebugInfo(`Loaded ${scans.length} scans`);
+      } catch (error) {
+        console.error('Failed to load recent scans:', error);
+        setDebugInfo(`Error loading scans: ${error}`);
+      } finally {
+        setScansLoading(false);
+      }
+    };
+
+    loadRecentScans();
+    
+    // Refresh scans every 30 seconds
+    const interval = setInterval(loadRecentScans, 30000);
+    return () => clearInterval(interval);
+  }, [getRecentQRScans]);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -38,25 +81,110 @@ const QRGenerator = () => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(currentCode);
-    toast({
-      title: "Code Copied",
-      description: "QR code has been copied to clipboard",
+  const formatScanTime = (scanTime: string) => {
+    const date = new Date(scanTime);
+    return date.toLocaleTimeString('en-US', { 
+      hour: '2-digit', 
+      minute: '2-digit',
+      hour12: true 
     });
+  };
+
+  const copyToClipboard = () => {
+    if (currentQR) {
+      navigator.clipboard.writeText(currentQR.code);
+      toast({
+        title: "Code Copied",
+        description: "QR code has been copied to clipboard",
+      });
+    }
   };
 
   const downloadQR = () => {
-    toast({
-      title: "Download Started",
-      description: "QR code image is being downloaded",
-    });
+    // For now, just copy the code to clipboard
+    if (currentQR) {
+      navigator.clipboard.writeText(currentQR.code);
+      toast({
+        title: "Code Copied",
+        description: "QR code has been copied to clipboard for manual entry",
+      });
+    }
   };
+
+  const handleGenerateNew = async () => {
+    try {
+      await generateQRCode();
+      toast({
+        title: "New QR Code Generated",
+        description: "A new QR code has been created",
+      });
+    } catch (error) {
+      toast({
+        title: "Generation Failed",
+        description: "Failed to generate new QR code",
+        variant: "destructive",
+      });
+    }
+  };
+
+  // Debug information
+  useEffect(() => {
+    console.log('QRGenerator Debug Info:', {
+      currentQR,
+      loading,
+      error,
+      timeLeft,
+      recentScans: recentScans.length,
+      scansLoading
+    });
+  }, [currentQR, loading, error, timeLeft, recentScans, scansLoading]);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+          <CardContent className="p-6">
+            <div className="text-center">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4"></div>
+              <p className="text-gray-500">Loading QR Code...</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+          <CardContent className="p-6">
+            <div className="text-center">
+              <p className="text-red-500 mb-4">Error: {error}</p>
+              <Button onClick={handleGenerateNew}>
+                <RefreshCw className="w-4 h-4 mr-2" />
+                Try Again
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
+      {/* Debug Info (temporary) */}
+      {debugInfo && (
+        <Card className="bg-yellow-50 border-yellow-200">
+          <CardContent className="p-4">
+            <p className="text-sm text-yellow-800">Debug: {debugInfo}</p>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Current QR Code */}
-      <div className="grid lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -70,19 +198,12 @@ const QRGenerator = () => {
           <CardContent className="space-y-4">
             {/* QR Code Display */}
             <div className="flex justify-center">
-              <div className="w-64 h-64 bg-white rounded-lg border-2 border-gray-200 flex items-center justify-center shadow-lg">
-                <div className="w-56 h-56 bg-gradient-to-br from-gray-100 to-gray-300 rounded-lg flex items-center justify-center">
-                  <div className="grid grid-cols-8 gap-1">
-                    {/* Simulated QR Code Pattern */}
-                    {Array.from({ length: 64 }).map((_, i) => (
-                      <div
-                        key={i}
-                        className={`w-2 h-2 ${
-                          Math.random() > 0.5 ? 'bg-black' : 'bg-white'
-                        }`}
-                      />
-                    ))}
-                  </div>
+              <div className="w-48 h-48 sm:w-64 sm:h-64 bg-white rounded-lg border-2 border-gray-200 flex items-center justify-center shadow-lg">
+                <div className="text-center">
+                  <QrCode className="w-24 h-24 sm:w-32 sm:h-32 mx-auto mb-4 text-gray-600" />
+                  <p className="text-xs sm:text-sm text-gray-600 font-mono break-all px-2">
+                    {currentQR?.code || 'Loading...'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -90,34 +211,34 @@ const QRGenerator = () => {
             {/* Code Info */}
             <div className="text-center space-y-2">
               <div className="flex items-center justify-center gap-2">
-                <code className="px-3 py-1 bg-gray-100 rounded text-sm font-mono">
-                  {currentCode}
+                <code className="px-2 py-1 bg-gray-100 rounded text-xs sm:text-sm font-mono break-all">
+                  {currentQR?.code || 'Loading...'}
                 </code>
                 <Button variant="ghost" size="sm" onClick={copyToClipboard}>
                   <Copy className="w-4 h-4" />
                 </Button>
               </div>
               
-              <div className="flex items-center justify-center gap-4">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
                 <div className="flex items-center gap-1">
                   <Clock className="w-4 h-4 text-orange-600" />
                   <span className="text-sm font-medium">Expires in: {formatTime(timeLeft)}</span>
                 </div>
-                <Badge className={isActive ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}>
-                  {isActive ? "Active" : "Expired"}
+                <Badge className={timeLeft > 0 ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}>
+                  {timeLeft > 0 ? "Active" : "Expired"}
                 </Badge>
               </div>
             </div>
 
             {/* Actions */}
-            <div className="flex gap-2">
-              <Button onClick={generateNewCode} className="flex-1 bg-purple-600 hover:bg-purple-700">
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Button onClick={handleGenerateNew} className="flex-1 bg-purple-600 hover:bg-purple-700">
                 <RefreshCw className="w-4 h-4 mr-2" />
                 Generate New
               </Button>
               <Button variant="outline" onClick={downloadQR}>
                 <Download className="w-4 h-4 mr-2" />
-                Download
+                Copy Code
               </Button>
             </div>
           </CardContent>
@@ -162,91 +283,72 @@ const QRGenerator = () => {
               <CardDescription>Latest backup authentications</CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="space-y-3">
-                {[
-                  { name: "Kofi Mensah", time: "09:15 AM", status: "success" },
-                  { name: "Sarah Okoye", time: "08:45 AM", status: "success" },
-                  { name: "David Asiedu", time: "08:32 AM", status: "failed" },
-                  { name: "Grace Amoah", time: "08:28 AM", status: "success" }
-                ].map((scan, index) => (
-                  <div key={index} className="flex items-center justify-between p-2 bg-gray-50/70 rounded">
-                    <div>
-                      <p className="text-sm font-medium">{scan.name}</p>
-                      <p className="text-xs text-gray-500">{scan.time}</p>
+              {scansLoading ? (
+                <div className="text-center py-4">
+                  <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-purple-600 mx-auto mb-2"></div>
+                  <p className="text-sm text-gray-500">Loading scans...</p>
+                </div>
+              ) : recentScans.length > 0 ? (
+                <div className="space-y-3">
+                  {recentScans.map((scan) => (
+                    <div key={scan.id} className="flex items-center justify-between p-2 bg-gray-50/70 rounded">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate">{scan.profiles?.full_name || 'Unknown User'}</p>
+                        <p className="text-xs text-gray-500">{formatScanTime(scan.scan_time)}</p>
+                      </div>
+                      <Badge className={`ml-2 flex-shrink-0 ${scan.status === 'success' ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"}`}>
+                        {scan.status === 'success' ? 'Success' : 'Failed'}
+                      </Badge>
                     </div>
-                    <Badge className={
-                      scan.status === 'success' 
-                        ? "bg-green-100 text-green-800" 
-                        : "bg-red-100 text-red-800"
-                    }>
-                      {scan.status === 'success' ? 'Success' : 'Failed'}
-                    </Badge>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-4">
+                  <p className="text-sm text-gray-500">No recent scans</p>
+                </div>
+              )}
             </CardContent>
           </Card>
         </div>
       </div>
 
-      {/* Statistics */}
-      <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
-        <CardHeader>
-          <CardTitle>QR Code Analytics</CardTitle>
-          <CardDescription>Usage statistics and performance metrics</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-purple-600">127</div>
-              <p className="text-sm text-gray-500">Total Scans Today</p>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-green-600">98.4%</div>
-              <p className="text-sm text-gray-500">Success Rate</p>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-blue-600">12</div>
-              <p className="text-sm text-gray-500">Unique Users</p>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-orange-600">15%</div>
-              <p className="text-sm text-gray-500">Backup Usage</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+      {/* QR Code Analytics */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Total Scans Today</CardTitle>
+            <QrCode className="h-4 w-4 text-purple-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-purple-600">{recentScans.length}</div>
+            <p className="text-xs text-gray-500">QR code scans</p>
+          </CardContent>
+        </Card>
 
-      {/* Instructions */}
-      <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
-        <CardHeader>
-          <CardTitle>How to Use QR Code Backup</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <div className="grid md:grid-cols-2 gap-6">
-            <div>
-              <h4 className="font-semibold mb-3">For Staff:</h4>
-              <ol className="list-decimal list-inside space-y-2 text-sm text-gray-600">
-                <li>Open the Kumasi Hive attendance app</li>
-                <li>Tap "QR Scan" if GPS/WiFi verification fails</li>
-                <li>Point camera at the QR code displayed at reception</li>
-                <li>Wait for successful scan confirmation</li>
-                <li>Complete sign-in process</li>
-              </ol>
+        <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Success Rate</CardTitle>
+            <CheckCircle className="h-4 w-4 text-green-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-green-600">
+              {recentScans.length > 0 ? Math.round((recentScans.filter(s => s.status === 'success').length / recentScans.length) * 100) : 0}%
             </div>
-            <div>
-              <h4 className="font-semibold mb-3">For Admins:</h4>
-              <ul className="list-disc list-inside space-y-2 text-sm text-gray-600">
-                <li>QR codes refresh automatically every 5 minutes</li>
-                <li>Display the current code at reception desk</li>
-                <li>Monitor usage through the analytics dashboard</li>
-                <li>Generate new codes manually if needed</li>
-                <li>All QR scans are logged with location verification</li>
-              </ul>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+            <p className="text-xs text-gray-500">Successful scans</p>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+            <CardTitle className="text-sm font-medium">Unique Users</CardTitle>
+            <Users className="h-4 w-4 text-blue-600" />
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-blue-600">{new Set(recentScans.map(s => s.user_id)).size}</div>
+            <p className="text-xs text-gray-500">Different users</p>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 };

@@ -106,6 +106,8 @@ export type Database = {
           role: string | null
           updated_at: string
           user_id: string
+          email: string | null
+          avatar_url: string | null
         }
         Insert: {
           created_at?: string
@@ -114,6 +116,8 @@ export type Database = {
           role?: string | null
           updated_at?: string
           user_id: string
+          email?: string | null
+          avatar_url?: string | null
         }
         Update: {
           created_at?: string
@@ -122,6 +126,8 @@ export type Database = {
           role?: string | null
           updated_at?: string
           user_id?: string
+          email?: string | null
+          avatar_url?: string | null
         }
         Relationships: []
       }
@@ -132,6 +138,7 @@ export type Database = {
           expires_at: string
           id: string
           valid_date: string
+          is_active: boolean
         }
         Insert: {
           code: string
@@ -139,6 +146,7 @@ export type Database = {
           expires_at: string
           id?: string
           valid_date: string
+          is_active?: boolean
         }
         Update: {
           code?: string
@@ -146,8 +154,60 @@ export type Database = {
           expires_at?: string
           id?: string
           valid_date?: string
+          is_active?: boolean
         }
         Relationships: []
+      }
+      qr_scans: {
+        Row: {
+          id: string
+          qr_code_id: string
+          user_id: string
+          scan_time: string
+          status: string
+          location_lat: number | null
+          location_lng: number | null
+          verification_method: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          qr_code_id: string
+          user_id: string
+          scan_time?: string
+          status?: string
+          location_lat?: number | null
+          location_lng?: number | null
+          verification_method?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          qr_code_id?: string
+          user_id?: string
+          scan_time?: string
+          status?: string
+          location_lat?: number | null
+          location_lng?: number | null
+          verification_method?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "qr_scans_qr_code_id_fkey"
+            columns: ["qr_code_id"]
+            isOneToOne: false
+            referencedRelation: "qr_codes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "qr_scans_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          }
+        ]
       }
     }
     Views: {
@@ -178,12 +238,25 @@ export type Database = {
         }[]
       }
       sign_out_with_server_time: {
-        Args: { p_user_id: string; p_date: string }
+        Args: {
+          p_user_id: string
+          p_date: string
+        }
         Returns: {
           success: boolean
           total_hours: number
           sign_out_time: string
         }[]
+      }
+      generate_qr_code: {
+        Args: Record<string, never>
+        Returns: string
+      }
+      validate_qr_code: {
+        Args: {
+          p_code: string
+        }
+        Returns: boolean
       }
     }
     Enums: {

@@ -2,8 +2,8 @@ import { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MapPin, Users, Clock, Wifi, QrCode, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MapPin, Users, Clock, Wifi, QrCode, AlertTriangle, CheckCircle, XCircle, Menu, X } from 'lucide-react';
 import AttendanceMap from '@/components/AttendanceMap';
 import StaffList from '@/components/StaffList';
 import StaffManagement from '@/components/StaffManagement';
@@ -14,105 +14,90 @@ import { useStaff } from '@/hooks/useStaff';
 import { useAttendance } from '@/hooks/useAttendance';
 
 const Index = () => {
-  const [currentTime, setCurrentTime] = useState(new Date());
-  const { staff } = useStaff();
-  const { records } = useAttendance();
+  const { staff, loading: staffLoading, error: staffError } = useStaff();
+  const { records, loading: attendanceLoading, error: attendanceError } = useAttendance();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState('live-monitoring');
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  // Calculate statistics
+  const presentStaff = records?.filter(a => a.sign_in_time && !a.sign_out_time).length || 0;
+  const lateArrivals = records?.filter(a => {
+    if (!a.sign_in_time) return false;
+    const signInTime = new Date(a.sign_in_time);
+    const nineAM = new Date(signInTime);
+    nineAM.setHours(9, 0, 0, 0);
+    return signInTime > nineAM;
+  }).length || 0;
+  const exceptions = records?.filter(a => a.status === 'exception').length || 0;
 
-  // Calculate real statistics
-  const totalStaff = staff.length;
-  const presentStaff = records.filter(r => r.status === 'present').length;
-  
-  // Check for late arrivals based on check-in time vs 9:00 AM
-  const isLate = (signInTime: string | null | undefined) => {
-    if (!signInTime) return false;
-    
-    const signInDate = new Date(signInTime);
-    const ghanaTime = new Date(signInDate.toLocaleString("en-US", {timeZone: "Africa/Accra"}));
-    
-    // Set expected start time (9:00 AM Ghana time)
-    const expectedStartTime = new Date(ghanaTime);
-    expectedStartTime.setHours(9, 0, 0, 0);
-    
-    return ghanaTime > expectedStartTime;
-  };
-  
-  const lateArrivals = records.filter(r => r.sign_in_time && isLate(r.sign_in_time)).length;
-  
-  // Check for exceptions: manual check-ins without location, very late arrivals, etc.
-  const getExceptions = () => {
-    return records.filter(record => {
-      // Manual check-in without GPS location (when GPS was available)
-      const hasManualWithoutLocation = record.verification_method === 'manual' && 
-        (!record.location_lat || !record.location_lng);
-      
-      // Very late arrivals (more than 1 hour late)
-      const isVeryLate = record.sign_in_time && isLate(record.sign_in_time);
-      if (isVeryLate) {
-        const signInDate = new Date(record.sign_in_time);
-        const ghanaTime = new Date(signInDate.toLocaleString("en-US", {timeZone: "Africa/Accra"}));
-        const expectedStartTime = new Date(ghanaTime);
-        expectedStartTime.setHours(9, 0, 0, 0);
-        const diffHours = (ghanaTime.getTime() - expectedStartTime.getTime()) / (1000 * 60 * 60);
-        if (diffHours > 1) return true; // More than 1 hour late
-      }
-      
-      // Unusual verification methods or missing verification
-      const hasUnusualVerification = !record.verification_method || 
-        record.verification_method === 'unknown';
-      
-      return hasManualWithoutLocation || hasUnusualVerification;
-    }).length;
-  };
-  
-  const exceptions = getExceptions();
+  // Show loading state if any data is still loading
+  if (staffLoading || attendanceLoading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-600 mx-auto mb-6"></div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Loading Dashboard</h2>
+          <p className="text-gray-600">Preparing your data...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Show error state if there are errors
+  if (staffError || attendanceError) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 flex items-center justify-center">
+        <div className="text-center">
+          <AlertTriangle className="w-16 h-16 text-red-600 mx-auto mb-6" />
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">Error Loading Data</h2>
+          <p className="text-gray-600 mb-4">
+            {staffError || attendanceError}
+          </p>
+          <Button 
+            onClick={() => window.location.reload()} 
+            className="bg-blue-600 hover:bg-blue-700"
+          >
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
       {/* Header */}
       <div className="bg-white/80 backdrop-blur-sm border-b border-gray-200/50 sticky top-0 z-50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center py-4 space-y-4 sm:space-y-0">
             <div className="flex items-center space-x-4">
               <div className="w-10 h-10 bg-gradient-to-r from-blue-600 to-purple-600 rounded-lg flex items-center justify-center">
-                <MapPin className="w-5 h-5 text-white" />
+                <Users className="w-5 h-5 text-white" />
               </div>
               <div>
-                <h1 className="text-xl font-bold text-gray-900">Kumasi Hive</h1>
-                <p className="text-sm text-gray-500">Smart Attendance System</p>
+                <h1 className="text-xl sm:text-2xl font-bold text-gray-900">Admin Dashboard</h1>
+                <p className="text-sm text-gray-500">Manage your team and monitor attendance</p>
               </div>
             </div>
-            <div className="flex items-center space-x-4">
-              <div className="text-right">
-                <p className="text-sm font-medium text-gray-900">
-                  {currentTime.toLocaleDateString()}
-                </p>
-                <p className="text-sm text-gray-500">
-                  {currentTime.toLocaleTimeString()}
-                </p>
-              </div>
-              <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse"></div>
+            <div className="flex items-center space-x-2">
+              <Badge className="bg-green-100 text-green-800">Active</Badge>
+              <span className="text-sm text-gray-500">Real-time monitoring</span>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Stats Overview */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      {/* Main Content */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        {/* Statistics Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50 hover:shadow-lg transition-all duration-300">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
               <CardTitle className="text-sm font-medium text-gray-600">Total Staff</CardTitle>
               <Users className="h-4 w-4 text-blue-600" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-gray-900">{totalStaff}</div>
+              <div className="text-2xl font-bold text-blue-700">{staff?.length || 0}</div>
               <p className="text-xs text-gray-500 mt-1">Registered employees</p>
             </CardContent>
           </Card>
@@ -151,51 +136,147 @@ const Index = () => {
           </Card>
         </div>
 
-        {/* Main Content Tabs */}
-        <Tabs defaultValue="monitoring" className="w-full">
-          <TabsList className="grid w-full grid-cols-5 bg-white/70 backdrop-blur-sm">
-            <TabsTrigger value="monitoring" className="flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              Live Monitor
-            </TabsTrigger>
-            <TabsTrigger value="map" className="flex items-center gap-2">
-              <MapPin className="w-4 h-4" />
-              Geofencing
-            </TabsTrigger>
-            <TabsTrigger value="staff" className="flex items-center gap-2">
-              <Users className="w-4 h-4" />
-              Staff Management
-            </TabsTrigger>
-            <TabsTrigger value="analytics" className="flex items-center gap-2">
-              <Clock className="w-4 h-4" />
-              Analytics
-            </TabsTrigger>
-            <TabsTrigger value="qr" className="flex items-center gap-2">
-              <QrCode className="w-4 h-4" />
-              QR Codes
-            </TabsTrigger>
-          </TabsList>
+        {/* Tabs */}
+        <div className="space-y-6">
+          {/* Mobile Menu Button */}
+          <div className="lg:hidden">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="flex items-center gap-2"
+            >
+              {isMobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {isMobileMenuOpen ? 'Close Menu' : 'Menu'}
+            </Button>
+          </div>
 
-          <TabsContent value="monitoring" className="mt-6">
-            <LiveMonitoring />
-          </TabsContent>
+          {/* Mobile Menu */}
+          {isMobileMenuOpen && (
+            <div className="lg:hidden">
+              <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+                <CardContent className="p-4">
+                  <div className="space-y-2">
+                    <Button
+                      variant={activeTab === 'live-monitoring' ? 'default' : 'outline'}
+                      className="w-full justify-start"
+                      onClick={() => {
+                        setActiveTab('live-monitoring');
+                        setIsMobileMenuOpen(false);
+                      }}
+                    >
+                      <Users className="w-4 h-4 mr-2" />
+                      Live Monitor
+                    </Button>
+                    <Button
+                      variant={activeTab === 'geofencing' ? 'default' : 'outline'}
+                      className="w-full justify-start"
+                      onClick={() => {
+                        setActiveTab('geofencing');
+                        setIsMobileMenuOpen(false);
+                      }}
+                    >
+                      <MapPin className="w-4 h-4 mr-2" />
+                      Geofencing
+                    </Button>
+                    <Button
+                      variant={activeTab === 'staff-management' ? 'default' : 'outline'}
+                      className="w-full justify-start"
+                      onClick={() => {
+                        setActiveTab('staff-management');
+                        setIsMobileMenuOpen(false);
+                      }}
+                    >
+                      <Users className="w-4 h-4 mr-2" />
+                      Staff Management
+                    </Button>
+                    <Button
+                      variant={activeTab === 'analytics' ? 'default' : 'outline'}
+                      className="w-full justify-start"
+                      onClick={() => {
+                        setActiveTab('analytics');
+                        setIsMobileMenuOpen(false);
+                      }}
+                    >
+                      <Clock className="w-4 h-4 mr-2" />
+                      Analytics
+                    </Button>
+                    <Button
+                      variant={activeTab === 'qr-codes' ? 'default' : 'outline'}
+                      className="w-full justify-start"
+                      onClick={() => {
+                        setActiveTab('qr-codes');
+                        setIsMobileMenuOpen(false);
+                      }}
+                    >
+                      <QrCode className="w-4 h-4 mr-2" />
+                      QR Codes
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
 
-          <TabsContent value="map" className="mt-6">
-            <AttendanceMap />
-          </TabsContent>
+          {/* Desktop Tabs */}
+          <div className="hidden lg:block">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+              <TabsList className="grid w-full grid-cols-5">
+                <TabsTrigger value="live-monitoring">Live Monitor</TabsTrigger>
+                <TabsTrigger value="geofencing">Geofencing</TabsTrigger>
+                <TabsTrigger value="staff-management">Staff Management</TabsTrigger>
+                <TabsTrigger value="analytics">Analytics</TabsTrigger>
+                <TabsTrigger value="qr-codes">QR Codes</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
 
-          <TabsContent value="staff" className="mt-6">
-            <StaffManagement />
-          </TabsContent>
+          {/* Content Sections */}
+          <div className="space-y-6">
+            {/* Live Monitor */}
+            {activeTab === 'live-monitoring' && (
+              <div className="space-y-4">
+                <LiveMonitoring />
+              </div>
+            )}
 
-          <TabsContent value="analytics" className="mt-6">
-            <AttendanceChart />
-          </TabsContent>
+            {/* Geofencing */}
+            {activeTab === 'geofencing' && (
+              <div className="space-y-4">
+                <AttendanceMap />
+              </div>
+            )}
 
-          <TabsContent value="qr" className="mt-6">
-            <QRGenerator />
-          </TabsContent>
-        </Tabs>
+            {/* Staff Management */}
+            {activeTab === 'staff-management' && (
+              <div className="space-y-4">
+                <StaffManagement />
+              </div>
+            )}
+
+            {/* Analytics */}
+            {activeTab === 'analytics' && (
+              <div className="space-y-4">
+                <Card className="bg-white/70 backdrop-blur-sm border-gray-200/50">
+                  <CardHeader>
+                    <CardTitle>Attendance Chart</CardTitle>
+                    <CardDescription>Visualize attendance patterns</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <AttendanceChart />
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            {/* QR Codes */}
+            {activeTab === 'qr-codes' && (
+              <div className="space-y-4">
+                <QRGenerator />
+              </div>
+            )}
+          </div>
+        </div>
       </div>
     </div>
   );

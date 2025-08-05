@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 
 interface WiFiNetwork {
   ssid: string;
@@ -12,27 +12,34 @@ interface WiFiLocation {
   isAtOffice: boolean;
 }
 
+interface NetworkConnection {
+  effectiveType?: string;
+  downlink?: number;
+  rtt?: number;
+  saveData?: boolean;
+}
+
 export const useWiFiLocation = () => {
   const [wifiInfo, setWifiInfo] = useState<WiFiLocation | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Office WiFi networks (configure these)
-  const officeNetworks = [
+  // Office WiFi networks (configure these) - memoized to prevent re-creation
+  const officeNetworks = useMemo(() => [
     'Kumasi_Hive_Office',
     'Kumasi_Hive_Staff',
     'Kumasi_Hive_Guest',
     'Hive_Network'
-  ];
+  ], []);
 
-  const getWiFiInfo = async () => {
+  const getWiFiInfo = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
       // Check if WiFi API is available (works on some browsers)
       if ('wifi' in navigator) {
-        // @ts-ignore - WiFi API is experimental
+        // @ts-expect-error - WiFi API is experimental
         const networks = await navigator.wifi.getCurrentNetwork();
         
         const wifiNetworks = [{
@@ -54,7 +61,9 @@ export const useWiFiLocation = () => {
         });
       } else {
         // Fallback: Use network information from browser
-        const connection = (navigator as any).connection || (navigator as any).mozConnection || (navigator as any).webkitConnection;
+        const connection = (navigator as Navigator & { connection?: NetworkConnection }).connection || 
+                         (navigator as Navigator & { mozConnection?: NetworkConnection }).mozConnection || 
+                         (navigator as Navigator & { webkitConnection?: NetworkConnection }).webkitConnection;
         
         if (connection) {
           // This is a simplified approach - in reality you'd need more sophisticated detection
@@ -78,11 +87,11 @@ export const useWiFiLocation = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [officeNetworks]);
 
   useEffect(() => {
     getWiFiInfo();
-  }, []);
+  }, [getWiFiInfo]);
 
   return { wifiInfo, loading, error, refetch: getWiFiInfo };
 }; 

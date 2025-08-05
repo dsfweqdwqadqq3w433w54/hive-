@@ -10,7 +10,19 @@ import EmployeeDashboard from "./pages/EmployeeDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import NotFound from "./pages/NotFound";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      refetchOnWindowFocus: false,
+      // Optimize caching for better performance
+      staleTime: 10 * 60 * 1000, // 10 minutes
+      cacheTime: 20 * 60 * 1000, // 20 minutes
+      // Add optimistic updates
+      optimistic: true,
+    },
+  },
+});
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
